@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>YardenRGS Subathon Timer</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pusher/8.3.0/pusher.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Lilita+One&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{--g:#53fc18;--bg:#07090c;--card:#11161b;--line:#1f2830;--mut:#8a949d}
+body{font-family:system-ui,-apple-system,"Segoe UI",Arial,sans-serif;background:var(--bg);color:#f2f5f7;min-height:100vh}
+body.overlay{background:transparent}
+body.overlay .panel,body.overlay .hdr,body.overlay .feedwrap{display:none}
+.bg{position:fixed;inset:0;z-index:-1;background:radial-gradient(circle at 15% 0%,rgba(83,252,24,.16),transparent 40%),radial-gradient(circle at 90% 100%,rgba(83,252,24,.08),transparent 45%)}
+body.overlay .bg{display:none}
+.wrap{max-width:1100px;margin:0 auto;padding:28px 18px 60px}
+.hdr{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:24px}
+.logo{font-weight:900;font-size:26px}.logo span{color:var(--g)}
+.status{display:flex;align-items:center;gap:8px;background:var(--card);border:1px solid var(--line);padding:8px 14px;border-radius:999px;font-size:14px}
+.dot{width:10px;height:10px;border-radius:50%;background:#e5484d}
+.dot.on{background:var(--g);box-shadow:0 0 10px var(--g)}
+.hero{background:linear-gradient(180deg,#0f1418,#0b0f12);border:1px solid var(--line);border-radius:24px;padding:36px 20px;text-align:center;position:relative;overflow:hidden}
+body.overlay .hero{background:transparent;border:0;padding:0}
+body.overlay .label,body.overlay .rules{display:none}
+.label{color:var(--g);font-weight:800;letter-spacing:3px;font-size:14px}
+.clock{direction:ltr;display:flex;justify-content:center;align-items:center;gap:.08em;font-family:"Lilita One",Impact,sans-serif;font-size:clamp(60px,14vw,170px);line-height:1;margin:14px 0}
+.clock .dg{color:#ffdc2e;-webkit-text-stroke:.07em #000;paint-order:stroke fill;text-shadow:.03em .06em 0 #000,.05em .09em 0 #000;font-variant-numeric:tabular-nums;letter-spacing:.01em}
+.clock .co{display:flex;flex-direction:column;justify-content:center;gap:.16em;margin:0 .02em}
+.clock .co i{display:block;width:.16em;height:.18em;background:#e8452f;border:.035em solid #000;border-radius:.03em;box-shadow:.02em .04em 0 #000}
+.clock.paused{opacity:.6}
+.bump{position:absolute;left:50%;top:40%;transform:translateX(-50%);color:var(--g);font-size:42px;font-weight:900;pointer-events:none;animation:up 1.6s ease-out forwards}
+@keyframes up{from{opacity:1;transform:translate(-50%,0)}to{opacity:0;transform:translate(-50%,-90px)}}
+.rules{display:flex;justify-content:center;gap:10px;flex-wrap:wrap;margin-top:12px}
+.chip{background:rgba(83,252,24,.08);border:1px solid rgba(83,252,24,.3);padding:8px 14px;border-radius:999px;font-size:15px}
+.chip b{color:var(--g)}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-top:16px}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;text-align:center}
+.stat .v{font-size:28px;font-weight:900;color:var(--g)}.stat .k{color:var(--mut);font-size:13px;margin-top:2px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:16px}
+@media(max-width:800px){.grid{grid-template-columns:1fr}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:20px}
+.card h3{font-size:18px;margin-bottom:14px}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;align-items:center}
+input{background:#0a0e11;border:1px solid #2a343d;color:#fff;border-radius:10px;padding:11px 12px;font-size:15px;flex:1;min-width:90px}
+input:focus{outline:none;border-color:var(--g)}
+button{background:var(--g);color:#07090c;border:0;border-radius:10px;padding:11px 16px;font-weight:800;font-size:15px;cursor:pointer}
+button.alt{background:#1a2128;color:#f2f5f7;border:1px solid #2a343d}
+button.red{background:#e5484d;color:#fff}
+button:active{transform:scale(.97)}
+.small{color:var(--mut);font-size:13px;line-height:1.5}
+.feed{max-height:320px;overflow:auto;display:flex;flex-direction:column;gap:8px}
+.ev{background:#0a0e11;border:1px solid var(--line);border-radius:12px;padding:10px 12px;display:flex;justify-content:space-between;gap:10px;font-size:14px}
+.ev .t{color:var(--g);font-weight:800;white-space:nowrap}
+.ev.sys{color:var(--mut)}
+code{background:#0a0e11;padding:2px 6px;border-radius:6px;direction:ltr;display:inline-block}
+</style>
+</head>
+<body>
+<div class="bg"></div>
+<div class="wrap">
+  <div class="hdr">
+    <div class="logo">Yarden<span>RGS</span> · Subathon</div>
+    <div class="status"><div class="dot" id="dot"></div><span id="stxt">לא מחובר לקיק</span></div>
+  </div>
+
+  <div class="hero" id="hero">
+    <div class="label">⏳ זמן שנשאר לסאבאתון</div>
+    <div class="clock" id="clock">00:00:00</div>
+    <div class="rules">
+      <div class="chip">🎁 גיפט סאב <b id="r1">+10 דק'</b></div>
+      <div class="chip">💚 100 Kicks <b id="r2">+2 דק'</b></div>
+      <div class="chip">💵 דולר <b id="r3">+1 דק'</b></div>
+    </div>
+  </div>
+
+  <div class="stats">
+    <div class="stat"><div class="v" id="sSubs">0</div><div class="k">סאבים</div></div>
+    <div class="stat"><div class="v" id="sKicks">0</div><div class="k">Kicks</div></div>
+    <div class="stat"><div class="v" id="sUsd">$0</div><div class="k">תרומות</div></div>
+    <div class="stat"><div class="v" id="sAdded">0:00</div><div class="k">זמן שנוסף</div></div>
+  </div>
+
+  <div class="grid panel">
+    <div class="card">
+      <h3>🎮 שליטה בטיימר</h3>
+      <div class="row">
+        <input id="setH" type="number" min="0" placeholder="שעות">
+        <input id="setM" type="number" min="0" placeholder="דקות">
+        <input id="setS" type="number" min="0" placeholder="שניות">
+        <button onclick="setTime()">קבע זמן</button>
+      </div>
+      <div class="row">
+        <button id="playBtn" onclick="togglePlay()">▶ התחל</button>
+        <button class="alt" onclick="addMin(10/60)">+10 שנ'</button>
+        <button class="alt" onclick="addMin(30/60)">+30 שנ'</button>
+        <button class="alt" onclick="addMin(1)">+1 דק'</button>
+        <button class="alt" onclick="addMin(10)">+10 דק'</button>
+        <button class="alt" onclick="addMin(60)">+שעה</button>
+        <button class="alt" onclick="addMin(-10)">-10 דק'</button>
+      </div>
+      <div class="row">
+        <input id="addS" type="number" placeholder="שניות להוספה (מינוס להורדה)">
+        <button onclick="addSec()">הוסף שניות</button>
+      </div>
+      <div class="row">
+        <input id="usd" type="number" min="0" step="0.01" placeholder="סכום תרומה ב־$">
+        <input id="usdName" placeholder="שם התורם">
+        <button onclick="addUsd()">הוסף תרומה</button>
+      </div>
+      <div class="row">
+        <button class="red" onclick="resetAll()">איפוס הכל</button>
+        <button class="alt" onclick="copyOverlay()">העתק קישור ל־OBS</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>⚙️ חיבור לקיק וחוקים</h3>
+      <div class="row">
+        <input id="chatId" type="number" placeholder="Chatroom ID">
+        <button onclick="connectKick()">התחבר</button>
+      </div>
+      <p class="small" style="margin-bottom:12px">כדי למצוא את ה־ID, פתח בדפדפן את <code>kick.com/api/v2/channels/yardenrgs</code> וחפש <code>"chatroom":{"id":</code>. את המספר הזה מעתיקים לכאן פעם אחת.</p>
+      <div class="row"><span class="small" style="min-width:110px">דק' לכל סאב</span><input id="cSub" type="number" step="0.5"></div>
+      <div class="row"><span class="small" style="min-width:110px">דק' לכל 100 Kicks</span><input id="cKick" type="number" step="0.5"></div>
+      <div class="row"><span class="small" style="min-width:110px">דק' לכל $1</span><input id="cUsd" type="number" step="0.5"></div>
+      <button class="alt" onclick="saveRules()">שמור חוקים</button>
+    </div>
+  </div>
+
+  <div class="card feedwrap" style="margin-top:16px">
+    <h3>📜 אירועים אחרונים</h3>
+    <div class="feed" id="feed"></div>
+  </div>
+</div>
+
+<script>
+const LS="yrgs_subathon_v2";
+const qs=new URLSearchParams(location.search);
+if(qs.has("overlay"))document.body.classList.add("overlay");
+
+let S={endAt:null,remaining:0,running:false,subs:0,kicks:0,usd:0,added:0,rules:{sub:60,kick:10,usd:10},chatId:"",feed:[]};
+try{const x=JSON.parse(localStorage.getItem(LS));if(x)S=Object.assign(S,x)}catch(e){}
+const save=()=>{try{localStorage.setItem(LS,JSON.stringify(S))}catch(e){}};
+const $=id=>document.getElementById(id);
+
+function left(){return S.running?Math.max(0,S.endAt-Date.now()):S.remaining}
+function fmt(ms){const s=Math.floor(ms/1000),h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;return `${String(h).padStart(2,"0")}:${String(m).padStart(2,"0")}:${String(x).padStart(2,"0")}`}
+function fmtAdded(min){const h=Math.floor(min/60),m=Math.round(min%60);return `${h}:${String(m).padStart(2,"0")}`}
+
+function render(){
+  const l=left();
+  if(S.running&&l<=0){S.running=false;S.remaining=0;save()}
+  {const p=fmt(l).split(":"),c='<span class="co"><i></i><i></i></span>';$("clock").innerHTML=p.map(x=>`<span class="dg">${x}</span>`).join(c)}
+  $("clock").classList.toggle("paused",!S.running);
+  $("playBtn").textContent=S.running?"⏸ עצור":"▶ התחל";
+  $("sSubs").textContent=S.subs;$("sKicks").textContent=S.kicks.toLocaleString();
+  $("sUsd").textContent="$"+(+S.usd.toFixed(2));$("sAdded").textContent=fmtAdded(S.added);
+  $("r1").textContent=`+${S.rules.sub} דק'`;$("r2").textContent=`+${S.rules.kick} דק'`;$("r3").textContent=`+${S.rules.usd} דק'`;
+}
+function renderFeed(){
+  $("feed").innerHTML=S.feed.map(e=>`<div class="ev ${e.sys?"sys":""}"><span>${e.txt}</span>${e.min?`<span class="t">+${+e.min.toFixed(1)} דק'</span>`:""}</div>`).join("")||'<div class="small">עוד אין אירועים</div>';
+}
+function log(txt,min=0,sys=false){
+  const safe=String(txt).replace(/[<>&]/g,c=>({"<":"&lt;",">":"&gt;","&":"&amp;"}[c]));
+  S.feed.unshift({txt:safe,min,sys});S.feed=S.feed.slice(0,60);save();renderFeed();
+}
+function bump(min){
+  const b=document.createElement("div");b.className="bump";b.textContent=min<1?`+${Math.round(min*60)} שנ'`:`+${+min.toFixed(1)} דק'`;
+  $("hero").appendChild(b);setTimeout(()=>b.remove(),1700);
+}
+function addMin(min,silent){
+  const ms=min*60000;
+  if(S.running)S.endAt=Math.max(Date.now(),S.endAt+ms);else S.remaining=Math.max(0,S.remaining+ms);
+  if(min>0){S.added+=min;bump(min)}
+  save();render();
+  if(!silent)log(min>0?"הוספה ידנית":"הורדה ידנית",min>0?min:0,true);
+}
+function addSec(){const v=+$("addS").value;if(!v)return;addMin(v/60);$("addS").value=""}
+function setTime(){
+  const ms=(((+$("setH").value||0)*60+(+$("setM").value||0))*60+(+$("setS").value||0))*1000;
+  if(S.running)S.endAt=Date.now()+ms;else S.remaining=ms;
+  save();render();log("הטיימר הוגדר ל־"+fmt(ms),0,true);
+}
+function togglePlay(){
+  if(S.running){S.remaining=left();S.running=false}else{S.endAt=Date.now()+S.remaining;S.running=true}
+  save();render();
+}
+function addUsd(){
+  const v=+$("usd").value;if(!v)return;
+  S.usd+=v;const min=v*S.rules.usd;addMin(min,true);
+  log(`💵 ${$("usdName").value||"תורם"} תרם $${v}`,min);
+  $("usd").value="";$("usdName").value="";
+}
+function resetAll(){
+  if(!confirm("לאפס את הטיימר וכל הסטטיסטיקות?"))return;
+  Object.assign(S,{endAt:null,remaining:0,running:false,subs:0,kicks:0,usd:0,added:0,feed:[]});save();render();renderFeed();
+}
+function saveRules(){
+  S.rules={sub:+$("cSub").value||0,kick:+$("cKick").value||0,usd:+$("cUsd").value||0};save();render();log("החוקים עודכנו",0,true);
+}
+function copyOverlay(){
+  const u=location.href.split("?")[0]+"?overlay=1";
+  navigator.clipboard?.writeText(u).then(()=>alert("הקישור הועתק! הדבק ב־OBS כ־Browser Source:\n"+u),()=>prompt("העתק את הקישור:",u));
+}
+
+/* ---------- Kick live connection (Pusher) ---------- */
+let pusher=null;
+function setStatus(on,txt){$("dot").classList.toggle("on",on);$("stxt").textContent=txt}
+function connectKick(){
+  const id=$("chatId").value.trim()||S.chatId;if(!id){alert("הכנס Chatroom ID");return}
+  S.chatId=id;save();
+  if(pusher)pusher.disconnect();
+  pusher=new Pusher("32cbd69e4b950bf97679",{cluster:"us2",forceTLS:true});
+  pusher.connection.bind("connected",()=>setStatus(true,"מחובר לקיק ✓"));
+  pusher.connection.bind("disconnected",()=>setStatus(false,"מנותק"));
+  pusher.connection.bind("error",()=>setStatus(false,"שגיאת חיבור"));
+  const ch=pusher.subscribe("chatrooms."+id+".v2");
+  ch.bind_global(onKickEvent);
+  const ch2=pusher.subscribe("chatroom_"+id);
+  ch2.bind_global(onKickEvent);
+}
+const seen=new Set();
+function onKickEvent(name,data){
+  if(!data||name.startsWith("pusher:"))return;
+  const key=name+JSON.stringify(data).slice(0,200);
+  if(seen.has(key))return;seen.add(key);if(seen.size>500)seen.clear();
+  const n=name.toLowerCase();
+  // Gifted subs
+  if(n.includes("giftedsubscriptions")){
+    const cnt=(data.gifted_usernames&&data.gifted_usernames.length)||data.quantity||1;
+    S.subs+=cnt;const min=cnt*S.rules.sub;addMin(min,true);
+    log(`🎁 ${data.gifter_username||"מישהו"} הביא ${cnt} גיפט סאבים`,min);return;
+  }
+  // Regular sub / resub
+  if(n.includes("subscriptionevent")||n.includes("channelsubscription")){
+    S.subs+=1;const min=S.rules.sub;addMin(min,true);
+    log(`⭐ ${data.username||"צופה"} עשה סאב`,min);return;
+  }
+  // Kicks
+  if(n.includes("kick")&&(n.includes("gift")||n.includes("kicks"))){
+    const amt=+(data.gift?.amount??data.amount??data.kicks??0);
+    if(amt>0){
+      S.kicks+=amt;const min=amt/100*S.rules.kick;addMin(min,true);
+      log(`💚 ${data.sender?.username||data.username||"צופה"} שלח ${amt} Kicks`,min);
+    }
+    return;
+  }
+}
+
+$("cSub").value=S.rules.sub;$("cKick").value=S.rules.kick;$("cUsd").value=S.rules.usd;
+if(S.chatId){$("chatId").value=S.chatId;connectKick()}
+render();renderFeed();setInterval(render,250);
+</script>
+</body>
+</html>
