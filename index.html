@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>YardenRGS Subathon Timer</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pusher/8.3.0/pusher.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/2.3.0/socket.io.js"></script>
 <link href="https://fonts.googleapis.com/css2?family=Lilita+One&display=swap" rel="stylesheet">
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
@@ -61,7 +62,7 @@ code{background:#0a0e11;padding:2px 6px;border-radius:6px;direction:ltr;display:
 <div class="wrap">
   <div class="hdr">
     <div class="logo">Yarden<span>RGS</span> · Subathon</div>
-    <div class="status"><div class="dot" id="dot"></div><span id="stxt">לא מחובר לקיק</span></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><div class="status"><div class="dot" id="dot"></div><span id="stxt">לא מחובר לקיק</span></div><div class="status"><div class="dot" id="sedot"></div><span id="sestxt">StreamElements לא מחובר</span></div></div>
   </div>
 
   <div class="hero" id="hero">
@@ -117,6 +118,12 @@ code{background:#0a0e11;padding:2px 6px;border-radius:6px;direction:ltr;display:
     <div class="card">
       <h3>⚙️ חיבור לקיק וחוקים</h3>
       <div class="row">
+        <input id="seJwt" type="password" placeholder="StreamElements JWT Token">
+        <button onclick="connectSE()">חבר SE</button>
+      </div>
+      <p class="small" style="margin-bottom:12px">ב־StreamElements: לוחצים על הפרופיל ← <b>Account</b> ← <b>Channels</b> ← <b>Show secrets</b> ומעתיקים את ה־JWT Token. <b>אל תראה אותו בסטרים!</b> תרומות מ־SE נכנסות לבד (+דקות לפי $).</p>
+      <label class="small" style="display:flex;gap:8px;align-items:center;margin-bottom:12px"><input type="checkbox" id="seSubs" style="flex:0;min-width:0"> לספור גם סאבים מ־SE (רק אם החיבור הישיר לקיק לא עובד, אחרת ייספר פעמיים)</label>
+      <div class="row">
         <input id="chatId" type="number" placeholder="Chatroom ID">
         <button onclick="connectKick()">התחבר</button>
       </div>
@@ -139,7 +146,7 @@ const LS="yrgs_subathon_v2";
 const qs=new URLSearchParams(location.search);
 if(qs.has("overlay"))document.body.classList.add("overlay");
 
-let S={endAt:null,remaining:0,running:false,subs:0,kicks:0,usd:0,added:0,rules:{sub:60,kick:10,usd:10},chatId:"",feed:[]};
+let S={endAt:null,remaining:0,running:false,subs:0,kicks:0,usd:0,added:0,rules:{sub:60,kick:10,usd:10},chatId:"",seJwt:"",seSubs:false,feed:[]};
 try{const x=JSON.parse(localStorage.getItem(LS));if(x)S=Object.assign(S,x)}catch(e){}
 const save=()=>{try{localStorage.setItem(LS,JSON.stringify(S))}catch(e){}};
 const $=id=>document.getElementById(id);
@@ -248,8 +255,44 @@ function onKickEvent(name,data){
   }
 }
 
+
+/* ---------- StreamElements realtime ---------- */
+let seSock=null;
+function seStatus(on,t){$("sedot").classList.toggle("on",on);$("sestxt").textContent=t}
+function connectSE(){
+  const tok=$("seJwt").value.trim()||S.seJwt;if(!tok){alert("הכנס JWT Token");return}
+  S.seJwt=tok;S.seSubs=$("seSubs").checked;save();
+  if(seSock)seSock.close();
+  seSock=io("https://realtime.streamelements.com",{transports:["websocket"]});
+  seSock.on("connect",()=>{seStatus(false,"SE מתחבר...");seSock.emit("authenticate",{method:"jwt",token:tok})});
+  seSock.on("authenticated",()=>seStatus(true,"StreamElements מחובר ✓"));
+  seSock.on("unauthorized",()=>{seStatus(false,"SE: טוקן שגוי");});
+  seSock.on("disconnect",()=>seStatus(false,"SE מנותק"));
+  seSock.on("event",e=>onSE(e,false));
+  seSock.on("event:test",e=>onSE(e,true));
+}
+function onSE(e,test){
+  if(!e)return;
+  let type=e.type||e.listener||"",d=e.data||e.event||{};
+  type=String(type).replace("-latest","");
+  const tag=test?" (בדיקה)":"";
+  const who=d.displayName||d.username||d.name||"צופה";
+  if(type==="tip"){
+    const amt=+d.amount||0;if(!amt)return;
+    S.usd+=amt;const min=amt*S.rules.usd;addMin(min,true);
+    log(`💵 ${who} תרם $${amt}${d.message?" — "+d.message:""}${tag}`,min);return;
+  }
+  if(type==="subscriber"&&S.seSubs){
+    const cnt=d.bulkGifted?(+d.amount||1):1;
+    S.subs+=cnt;const min=cnt*S.rules.sub;addMin(min,true);
+    log(`⭐ ${who} — ${cnt} סאב${tag}`,min);return;
+  }
+}
+
 $("cSub").value=S.rules.sub;$("cKick").value=S.rules.kick;$("cUsd").value=S.rules.usd;
 if(S.chatId){$("chatId").value=S.chatId;connectKick()}
+$("seSubs").checked=S.seSubs;$("seSubs").onchange=()=>{S.seSubs=$("seSubs").checked;save()};
+if(S.seJwt){$("seJwt").value=S.seJwt;connectSE()}
 render();renderFeed();setInterval(render,250);
 </script>
 </body>
