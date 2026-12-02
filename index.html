@@ -72,6 +72,7 @@ code{background:#0a0e11;padding:2px 6px;border-radius:6px;direction:ltr;display:
       <div class="chip">🎁 גיפט סאב <b id="r1">+10 דק'</b></div>
       <div class="chip">💚 100 Kicks <b id="r2">+2 דק'</b></div>
       <div class="chip">💵 דולר <b id="r3">+1 דק'</b></div>
+      <div class="chip">❤️ עוקב <b id="r4">+1 דק'</b></div>
     </div>
   </div>
 
@@ -79,6 +80,7 @@ code{background:#0a0e11;padding:2px 6px;border-radius:6px;direction:ltr;display:
     <div class="stat"><div class="v" id="sSubs">0</div><div class="k">סאבים</div></div>
     <div class="stat"><div class="v" id="sKicks">0</div><div class="k">Kicks</div></div>
     <div class="stat"><div class="v" id="sUsd">$0</div><div class="k">תרומות</div></div>
+    <div class="stat"><div class="v" id="sFol">0</div><div class="k">עוקבים</div></div>
     <div class="stat"><div class="v" id="sAdded">0:00</div><div class="k">זמן שנוסף</div></div>
   </div>
 
@@ -131,6 +133,7 @@ code{background:#0a0e11;padding:2px 6px;border-radius:6px;direction:ltr;display:
       <div class="row"><span class="small" style="min-width:110px">דק' לכל סאב</span><input id="cSub" type="number" step="0.5"></div>
       <div class="row"><span class="small" style="min-width:110px">דק' לכל 100 Kicks</span><input id="cKick" type="number" step="0.5"></div>
       <div class="row"><span class="small" style="min-width:110px">דק' לכל $1</span><input id="cUsd" type="number" step="0.5"></div>
+      <div class="row"><span class="small" style="min-width:110px">דק' לכל עוקב</span><input id="cFol" type="number" step="0.5"></div>
       <button class="alt" onclick="saveRules()">שמור חוקים</button>
     </div>
   </div>
@@ -146,7 +149,7 @@ const LS="yrgs_subathon_v2";
 const qs=new URLSearchParams(location.search);
 if(qs.has("overlay"))document.body.classList.add("overlay");
 
-let S={endAt:null,remaining:0,running:false,subs:0,kicks:0,usd:0,added:0,rules:{sub:60,kick:10,usd:10},chatId:"",seJwt:"",seSubs:false,feed:[]};
+let S={endAt:null,remaining:0,running:false,subs:0,kicks:0,usd:0,added:0,rules:{sub:60,kick:10,usd:10,follow:1},chatId:"",follows:0,followed:[],seJwt:"",seSubs:false,feed:[]};
 try{const x=JSON.parse(localStorage.getItem(LS));if(x)S=Object.assign(S,x)}catch(e){}
 const save=()=>{try{localStorage.setItem(LS,JSON.stringify(S))}catch(e){}};
 const $=id=>document.getElementById(id);
@@ -162,8 +165,8 @@ function render(){
   $("clock").classList.toggle("paused",!S.running);
   $("playBtn").textContent=S.running?"⏸ עצור":"▶ התחל";
   $("sSubs").textContent=S.subs;$("sKicks").textContent=S.kicks.toLocaleString();
-  $("sUsd").textContent="$"+(+S.usd.toFixed(2));$("sAdded").textContent=fmtAdded(S.added);
-  $("r1").textContent=`+${S.rules.sub} דק'`;$("r2").textContent=`+${S.rules.kick} דק'`;$("r3").textContent=`+${S.rules.usd} דק'`;
+  $("sFol").textContent=S.follows||0;$("sUsd").textContent="$"+(+S.usd.toFixed(2));$("sAdded").textContent=fmtAdded(S.added);
+  $("r1").textContent=`+${S.rules.sub} דק'`;$("r2").textContent=`+${S.rules.kick} דק'`;$("r3").textContent=`+${S.rules.usd} דק'`;$("r4").textContent=`+${S.rules.follow} דק'`;
 }
 function renderFeed(){
   $("feed").innerHTML=S.feed.map(e=>`<div class="ev ${e.sys?"sys":""}"><span>${e.txt}</span>${e.min?`<span class="t">+${+e.min.toFixed(1)} דק'</span>`:""}</div>`).join("")||'<div class="small">עוד אין אירועים</div>';
@@ -201,10 +204,10 @@ function addUsd(){
 }
 function resetAll(){
   if(!confirm("לאפס את הטיימר וכל הסטטיסטיקות?"))return;
-  Object.assign(S,{endAt:null,remaining:0,running:false,subs:0,kicks:0,usd:0,added:0,feed:[]});save();render();renderFeed();
+  Object.assign(S,{endAt:null,remaining:0,running:false,subs:0,kicks:0,usd:0,added:0,follows:0,followed:[],feed:[]});save();render();renderFeed();
 }
 function saveRules(){
-  S.rules={sub:+$("cSub").value||0,kick:+$("cKick").value||0,usd:+$("cUsd").value||0};save();render();log("החוקים עודכנו",0,true);
+  S.rules={sub:+$("cSub").value||0,kick:+$("cKick").value||0,usd:+$("cUsd").value||0,follow:+$("cFol").value||0};save();render();log("החוקים עודכנו",0,true);
 }
 function copyOverlay(){
   const u=location.href.split("?")[0]+"?overlay=1";
@@ -282,6 +285,12 @@ function onSE(e,test){
     S.usd+=amt;const min=amt*S.rules.usd;addMin(min,true);
     log(`💵 ${who} תרם $${amt}${d.message?" — "+d.message:""}${tag}`,min);return;
   }
+  if(type==="follower"){
+    const k=String(who).toLowerCase();
+    if(!test){if(!S.followed)S.followed=[];if(S.followed.includes(k))return;S.followed.push(k);if(S.followed.length>5000)S.followed.shift();}
+    S.follows=(S.follows||0)+1;const min=S.rules.follow;addMin(min,true);
+    log(`❤️ ${who} עשה עוקב${tag}`,min);return;
+  }
   if(type==="subscriber"&&S.seSubs){
     const cnt=d.bulkGifted?(+d.amount||1):1;
     S.subs+=cnt;const min=cnt*S.rules.sub;addMin(min,true);
@@ -289,10 +298,12 @@ function onSE(e,test){
   }
 }
 
-$("cSub").value=S.rules.sub;$("cKick").value=S.rules.kick;$("cUsd").value=S.rules.usd;
-if(S.chatId){$("chatId").value=S.chatId;connectKick()}
+if(S.rules.follow===undefined)S.rules.follow=1;$("cFol").value=S.rules.follow;$("cSub").value=S.rules.sub;$("cKick").value=S.rules.kick;$("cUsd").value=S.rules.usd;
+const isOv=qs.has("overlay");
+if(S.chatId){$("chatId").value=S.chatId;if(!isOv)connectKick()}
 $("seSubs").checked=S.seSubs;$("seSubs").onchange=()=>{S.seSubs=$("seSubs").checked;save()};
-if(S.seJwt){$("seJwt").value=S.seJwt;connectSE()}
+if(S.seJwt){$("seJwt").value=S.seJwt;if(!isOv)connectSE()}
+window.addEventListener("storage",ev=>{if(ev.key!==LS||!ev.newValue)return;try{S=Object.assign(S,JSON.parse(ev.newValue));render();renderFeed()}catch(e){}});
 render();renderFeed();setInterval(render,250);
 </script>
 </body>
